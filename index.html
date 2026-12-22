@@ -1,338 +1,217 @@
 <!doctype html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-  <title>Kartu AR Demo</title>
-  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  <style>
-    html, body {
-      margin: 0;
-      height: 100%;
-      overflow: hidden;
-      background: #000;
-    }
-    #petunjuk {
-      position: fixed;
-      z-index: 10;
-      top: 16px;
-      left: 16px;
-      right: 16px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      text-align: center;
-      font: 14px/1.4 sans-serif;
-      color: #fff;
-      background: rgba(0, 0, 0, 0.65);
-      pointer-events: none;
-    }
-    #kontrol {
-      position: fixed;
-      z-index: 10;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-    .btn {
-      padding: 12px 18px;
-      border: 0;
-      border-radius: 24px;
-      font: 600 14px sans-serif;
-      color: #fff;
-      cursor: pointer;
-      white-space: nowrap;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    }
-    #suara {
-      background: #1f6f4a;
-    }
-    #rekam {
-      background: #c0392b;
-    }
-    #rekam.merekam {
-      background: #e74c3c;
-      animation: kedip 1s infinite;
-    }
-    #recordCanvas {
-      display: none;
-    }
-    @keyframes kedip {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.65; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kartu AR Demo</title>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; }
+#petunjuk {
+  position: fixed; z-index: 10; top: calc(16px + env(safe-area-inset-top, 0px)); left: 16px; right: 16px;
+  padding: 10px; border-radius: 12px; text-align: center;
+  font: 15px sans-serif; color: #fff; background: rgba(0,0,0,.6);
+}
+#tombol {
+  position: fixed; z-index: 10; left: 16px; right: 16px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  display: flex; gap: 12px; justify-content: center;
+}
+button, .aksi {
+  padding: 12px 20px; border: 0; border-radius: 24px; text-decoration: none;
+  font: 16px sans-serif; color: #fff; background: #1f6f4a; cursor: pointer;
+}
+#rekam.aktif { background: #c62828; }
+#hasil {
+  position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.92);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+}
+#hasil[hidden] { display: none; }
+#pratinjau { max-width: 90%; max-height: 70%; border-radius: 12px; }
+#hasil div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+</style>
 </head>
 <body>
-  <div id="petunjuk">Izinkan kamera, lalu arahkan ke kartu</div>
-
-  <div id="kontrol">
-    <button id="suara" class="btn">Nyalakan suara</button>
-    <button id="rekam" class="btn">● Rekam</button>
+<div id="petunjuk">Izinkan kamera, lalu arahkan ke kartu</div>
+<div id="tombol">
+  <button id="suara">Nyalakan suara</button>
+  <button id="rekam">Rekam</button>
+</div>
+<div id="hasil" hidden>
+  <video id="pratinjau" controls playsinline></video>
+  <div>
+    <a id="unduh" class="aksi">Unduh</a>
+    <button id="bagikan">Bagikan / Simpan</button>
+    <button id="tutup">Tutup</button>
   </div>
+</div>
 
-  <canvas id="recordCanvas"></canvas>
+<a-scene mindar-image="imageTargetSrc: assets/target.mind"
+  renderer="alpha: true"
+  vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+  <a-assets>
+    <video id="video" src="assets/video.mp4" loop muted playsinline webkit-playsinline preload="auto"></video>
+  </a-assets>
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-  <a-scene
-    id="scene"
-    mindar-image="imageTargetSrc: assets/target.mind"
-    color-space="sRGB"
-    renderer="colorManagement: true; physicallyCorrectLights: true; preserveDrawingBuffer: true;"
-    vr-mode-ui="enabled: false"
-    device-orientation-permission-ui="enabled: false">
-    <a-assets>
-      <video
-        id="video"
-        src="assets/video.mp4"
-        loop
-        muted
-        playsinline
-        webkit-playsinline
-        crossorigin="anonymous"
-        preload="auto">
-      </video>
-    </a-assets>
+  <a-entity id="target" mindar-image-target="targetIndex: 0">
+    <!-- Video 9:16 -->
+    <a-video src="#video" position="0 0 0.05" width="1" height="1.778"></a-video>
+  </a-entity>
+</a-scene>
 
-    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), target = $('target'), petunjuk = $('petunjuk');
+const suara = $('suara'), rekam = $('rekam'), hasil = $('hasil'), pratinjau = $('pratinjau');
+const scene = document.querySelector('a-scene');
 
-    <a-entity id="target" mindar-image-target="targetIndex: 0">
-      <!-- Video 9:16 -->
-      <a-video src="#video" position="0 0 0.05" width="1" height="1.778"></a-video>
-    </a-entity>
-  </a-scene>
+const MAKS_DETIK = 30;
+let terlihat = false, suaraNyala = false;
+let audioCtx, pengeras, keluaranRekam;
+let perekam, frameId, timerId, fileHasil, urlHasil;
 
-  <script>
-    const scene = document.getElementById('scene');
-    const video = document.getElementById('video');
-    const target = document.getElementById('target');
-    const petunjuk = document.getElementById('petunjuk');
-    const suaraBtn = document.getElementById('suara');
-    const rekamBtn = document.getElementById('rekam');
-    const recordCanvas = document.getElementById('recordCanvas');
-    const ctx = recordCanvas.getContext('2d');
+function putar() { video.play().catch(() => {}); }
 
-    let isTargetFound = false;
-    let isRecording = false;
-    let mediaRecorder = null;
-    let recordedChunks = [];
-    let drawFrameId = null;
-    let audioCtx = null;
-    let audioSourceNode = null;
-    let audioDestNode = null;
+target.addEventListener('targetFound', () => {
+  terlihat = true;
+  petunjuk.style.display = 'none';
+  if (hasil.hidden) putar();
+});
+target.addEventListener('targetLost', () => {
+  terlihat = false;
+  petunjuk.style.display = 'block';
+  video.pause();
+});
 
-    // 1. Tracking target AR
-    target.addEventListener('targetFound', () => {
-      isTargetFound = true;
-      petunjuk.style.display = 'none';
-      video.play().catch(() => {});
-    });
+// Harus dipanggil dari sentuhan pengguna.
+// Audio video dibagi dua: ke speaker (bisa dimatikan) dan ke rekaman.
+function siapkanAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    const sumber = audioCtx.createMediaElementSource(video);
+    pengeras = audioCtx.createGain();
+    pengeras.gain.value = 0;
+    keluaranRekam = audioCtx.createMediaStreamDestination();
+    sumber.connect(pengeras).connect(audioCtx.destination);
+    sumber.connect(keluaranRekam);
+    video.muted = false;
+  }
+  audioCtx.resume();
+  video.play().then(() => { if (!terlihat) video.pause(); }).catch(() => {});
+}
 
-    target.addEventListener('targetLost', () => {
-      isTargetFound = false;
-      petunjuk.style.display = 'block';
-      video.pause();
-    });
+suara.addEventListener('click', () => {
+  siapkanAudio();
+  suaraNyala = !suaraNyala;
+  if (pengeras) pengeras.gain.value = suaraNyala ? 1 : 0;
+  else video.muted = !suaraNyala;
+  suara.textContent = suaraNyala ? 'Matikan suara' : 'Nyalakan suara';
+});
 
-    // 2. Kontrol suara
-    suaraBtn.addEventListener('click', async () => {
-      video.muted = !video.muted;
-      suaraBtn.textContent = video.muted ? 'Nyalakan suara' : 'Matikan suara';
+function mulaiRekam() {
+  const kamera = [...document.querySelectorAll('video')].find(v => v.srcObject);
+  if (!kamera || !scene.canvas || !scene.camera) return alert('Kamera belum siap.');
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream)
+    return alert('Browser ini belum mendukung rekaman. Coba Chrome atau Safari terbaru.');
+  siapkanAudio();
 
-      if (!video.muted && !audioCtx) {
-        try {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new AudioContextClass();
-          audioSourceNode = audioCtx.createMediaElementSource(video);
-          audioDestNode = audioCtx.createMediaStreamDestination();
-          audioSourceNode.connect(audioDestNode);
-          audioSourceNode.connect(audioCtx.destination);
-        } catch (_) {
-          audioCtx = null;
-        }
-      }
+  // Gabungkan gambar kamera dan objek AR ke satu kanvas
+  const layar = scene.canvas.getBoundingClientRect();
+  const skala = Math.min(window.devicePixelRatio || 1, 1280 / Math.max(layar.width, layar.height));
+  const kanvas = document.createElement('canvas');
+  kanvas.width = Math.round(layar.width * skala / 2) * 2;
+  kanvas.height = Math.round(layar.height * skala / 2) * 2;
+  const ctx = kanvas.getContext('2d');
 
-      if (audioCtx && audioCtx.state === 'suspended') {
-        await audioCtx.resume().catch(() => {});
-      }
+  function gambar() {
+    const c = scene.canvas.getBoundingClientRect();
+    const k = kamera.getBoundingClientRect();
+    const sx = kanvas.width / c.width, sy = kanvas.height / c.height;
+    ctx.drawImage(kamera, (k.left - c.left) * sx, (k.top - c.top) * sy, k.width * sx, k.height * sy);
+    // Render ulang tepat sebelum disalin, supaya kanvas WebGL tidak kosong
+    scene.renderer.render(scene.object3D, scene.camera);
+    ctx.drawImage(scene.canvas, 0, 0, kanvas.width, kanvas.height);
+    frameId = requestAnimationFrame(gambar);
+  }
+  gambar();
 
-      video.play().then(() => {
-        if (!isTargetFound) video.pause();
-      }).catch(() => {});
-    });
+  const stream = kanvas.captureStream(30);
+  if (keluaranRekam) keluaranRekam.stream.getAudioTracks().forEach(t => stream.addTrack(t.clone()));
 
-    // 3. Penanganan error
-    video.addEventListener('error', () => {
-      petunjuk.style.display = 'block';
-      petunjuk.textContent = 'Video tidak ditemukan. Cek assets/video.mp4';
-    });
+  const tipe = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4',
+    'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find(t => MediaRecorder.isTypeSupported(t));
+  const potongan = [];
+  try {
+    perekam = new MediaRecorder(stream, { ...(tipe && { mimeType: tipe }), videoBitsPerSecond: 5000000 });
+    perekam.ondataavailable = e => { if (e.data.size) potongan.push(e.data); };
+    perekam.onstop = () => {
+      cancelAnimationFrame(frameId);
+      clearInterval(timerId);
+      stream.getTracks().forEach(t => t.stop());
+      rekam.classList.remove('aktif');
+      rekam.textContent = 'Rekam';
+      tampilkanHasil(new Blob(potongan, { type: perekam.mimeType || tipe }));
+    };
+    perekam.start(1000);
+  } catch (e) {
+    cancelAnimationFrame(frameId);
+    return alert('Rekaman gagal dimulai: ' + e.message);
+  }
 
-    scene.addEventListener('arError', () => {
-      petunjuk.style.display = 'block';
-      petunjuk.textContent = 'Kamera gagal dibuka. Cek izin kamera.';
-    });
+  let detik = 0;
+  rekam.classList.add('aktif');
+  rekam.textContent = 'Berhenti (0 dtk)';
+  timerId = setInterval(() => {
+    rekam.textContent = `Berhenti (${++detik} dtk)`;
+    if (detik >= MAKS_DETIK) berhenti();
+  }, 1000);
+}
 
-    // 4. Rekam & Download (Kamera + AR 3D + Audio)
-    function getCameraVideoElement() {
-      const allVideos = document.querySelectorAll('video');
-      for (const v of allVideos) {
-        if (v !== video && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
-          return v;
-        }
-      }
-      return null;
-    }
+function berhenti() {
+  if (perekam && perekam.state !== 'inactive') perekam.stop();
+}
 
-    function drawCover(source, w, h) {
-      const srcRatio = source.videoWidth / source.videoHeight;
-      const dstRatio = w / h;
-      let drawW, drawH, offsetX, offsetY;
+function tampilkanHasil(blob) {
+  if (!blob.size) return alert('Rekaman kosong. Coba rekam lagi.');
+  const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+  fileHasil = new File([blob], `kartu-ar-${Date.now()}.${ext}`, { type: blob.type.split(';')[0] });
+  urlHasil = URL.createObjectURL(fileHasil);
+  pratinjau.src = urlHasil;
+  $('unduh').href = urlHasil;
+  $('unduh').download = fileHasil.name;
+  $('bagikan').hidden = !(navigator.canShare && navigator.canShare({ files: [fileHasil] }));
+  video.pause();
+  hasil.hidden = false;
+}
 
-      if (srcRatio > dstRatio) {
-        drawH = h;
-        drawW = h * srcRatio;
-        offsetX = (w - drawW) / 2;
-        offsetY = 0;
-      } else {
-        drawW = w;
-        drawH = w / srcRatio;
-        offsetX = 0;
-        offsetY = (h - drawH) / 2;
-      }
-      ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
-    }
+rekam.addEventListener('click', () =>
+  perekam && perekam.state === 'recording' ? berhenti() : mulaiRekam());
+document.addEventListener('visibilitychange', () => { if (document.hidden) berhenti(); });
 
-    function drawCombinedFrame() {
-      if (!isRecording) return;
+$('bagikan').addEventListener('click', () =>
+  navigator.share({ files: [fileHasil] }).catch(() => {}));
+$('tutup').addEventListener('click', () => {
+  hasil.hidden = true;
+  pratinjau.pause();
+  pratinjau.removeAttribute('src');
+  pratinjau.load();
+  URL.revokeObjectURL(urlHasil);
+  if (terlihat) putar();
+});
 
-      const camVideo = getCameraVideoElement();
-      const glCanvas = scene.renderer ? scene.renderer.domElement : null;
-
-      if (glCanvas) {
-        const w = recordCanvas.width;
-        const h = recordCanvas.height;
-        ctx.clearRect(0, 0, w, h);
-
-        if (camVideo) {
-          drawCover(camVideo, w, h);
-        } else {
-          ctx.fillStyle = '#000';
-          ctx.fillRect(0, 0, w, h);
-        }
-
-        ctx.drawImage(glCanvas, 0, 0, w, h);
-      }
-
-      drawFrameId = requestAnimationFrame(drawCombinedFrame);
-    }
-
-    function getSupportedMimeType() {
-      const types = [
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm',
-        'video/mp4'
-      ];
-      return types.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
-    }
-
-    function attachAudioTracks(targetStream) {
-      if (video.muted) return;
-
-      if (audioDestNode && audioDestNode.stream) {
-        audioDestNode.stream.getAudioTracks().forEach((track) => targetStream.addTrack(track));
-        return;
-      }
-
-      if (typeof video.captureStream === 'function') {
-        try {
-          const videoStream = video.captureStream();
-          videoStream.getAudioTracks().forEach((track) => targetStream.addTrack(track));
-        } catch (_) {}
-      }
-    }
-
-    function mulaiRekam() {
-      const glCanvas = scene.renderer ? scene.renderer.domElement : null;
-      if (!glCanvas || typeof MediaRecorder === 'undefined') {
-        alert('AR atau perekaman belum didukung di browser ini.');
-        return;
-      }
-
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      recordCanvas.width = Math.round(window.innerWidth * dpr);
-      recordCanvas.height = Math.round(window.innerHeight * dpr);
-
-      isRecording = true;
-      recordedChunks = [];
-      drawCombinedFrame();
-
-      const combinedStream = recordCanvas.captureStream(30);
-      attachAudioTracks(combinedStream);
-
-      const mimeType = getSupportedMimeType();
-      const options = mimeType ? { mimeType } : {};
-
-      try {
-        mediaRecorder = new MediaRecorder(combinedStream, options);
-      } catch (_) {
-        isRecording = false;
-        cancelAnimationFrame(drawFrameId);
-        alert('Gagal memulai perekaman di browser ini.');
-        return;
-      }
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          recordedChunks.push(event.data);
-        }
-      };
-
-      mediaRecorder.onstop = () => {
-        const finalType = mediaRecorder.mimeType || 'video/webm';
-        const ext = finalType.includes('mp4') ? 'mp4' : 'webm';
-        const blob = new Blob(recordedChunks, { type: finalType });
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = url;
-        a.download = `kartu-ar-${Date.now()}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-
-        setTimeout(() => {
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        }, 250);
-      };
-
-      mediaRecorder.start(250);
-      rekamBtn.textContent = '■ Stop & Unduh';
-      rekamBtn.classList.add('merekam');
-    }
-
-    function stopRekam() {
-      isRecording = false;
-      cancelAnimationFrame(drawFrameId);
-
-      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-        mediaRecorder.stop();
-      }
-
-      rekamBtn.textContent = '● Rekam';
-      rekamBtn.classList.remove('merekam');
-    }
-
-    rekamBtn.addEventListener('click', () => {
-      if (!isRecording) {
-        mulaiRekam();
-      } else {
-        stopRekam();
-      }
-    });
-  </script>
+video.addEventListener('error', () => {
+  petunjuk.style.display = 'block';
+  petunjuk.textContent = 'Video tidak ditemukan. Cek assets/video.mp4';
+});
+scene.addEventListener('arError', () => {
+  petunjuk.style.display = 'block';
+  petunjuk.textContent = 'Kamera gagal dibuka. Cek izin kamera.';
+});
+</script>
 </body>
 </html>
