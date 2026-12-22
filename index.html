@@ -47,7 +47,7 @@ button, .aksi {
   </div>
 </div>
 
-<a-scene mindar-image="imageTargetSrc: assets/target.mind"
+<a-scene mindar-image="imageTargetSrc: assets/target.mind; filterMinCF: 0.001; filterBeta: 5000; warmupTolerance: 3; missTolerance: 10"
   renderer="alpha: true"
   vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
   <a-assets>
@@ -56,8 +56,8 @@ button, .aksi {
   <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
   <a-entity id="target" mindar-image-target="targetIndex: 0">
-    <!-- Video 9:16 -->
-    <a-video src="#video" position="0 0 0.05" width="1" height="1.778"></a-video>
+    <!-- Ukuran video otomatis mengikuti ukuran kartu -->
+    <a-video id="layar" src="#video" position="0 0 0.05" width="1" height="1.778"></a-video>
   </a-entity>
 </a-scene>
 
@@ -74,7 +74,14 @@ let perekam, frameId, timerId, fileHasil, urlHasil;
 
 function putar() { video.play().catch(() => {}); }
 
+// Samakan tinggi video dengan rasio gambar target (lebar kartu = 1)
+function pasKartu() {
+  const m = target.components['mindar-image-target'].postMatrix;
+  if (m) $('layar').setAttribute('height', m.elements[13] / m.elements[12]);
+}
+
 target.addEventListener('targetFound', () => {
+  pasKartu();
   terlihat = true;
   petunjuk.style.display = 'none';
   if (hasil.hidden) putar();
