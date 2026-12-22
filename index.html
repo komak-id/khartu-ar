@@ -2,76 +2,336 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>Kartu AR Demo</title>
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
     #petunjuk {
-      position: fixed; z-index: 10; top: 16px; left: 16px; right: 16px;
-      padding: 10px; border-radius: 12px; text-align: center;
-      font: 15px sans-serif; color: #fff; background: rgba(0,0,0,.6);
+      position: fixed;
+      z-index: 10;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      text-align: center;
+      font: 14px/1.4 sans-serif;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+    }
+    #kontrol {
+      position: fixed;
+      z-index: 10;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn {
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 24px;
+      font: 600 14px sans-serif;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
     #suara {
-      position: fixed; z-index: 10; bottom: 24px; left: 50%; transform: translateX(-50%);
-      padding: 12px 22px; border: 0; border-radius: 24px;
-      font: 16px sans-serif; color: #fff; background: #1f6f4a;
+      background: #1f6f4a;
+    }
+    #rekam {
+      background: #c0392b;
+    }
+    #rekam.merekam {
+      background: #e74c3c;
+      animation: kedip 1s infinite;
+    }
+    #recordCanvas {
+      display: none;
+    }
+    @keyframes kedip {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
     }
   </style>
 </head>
 <body>
   <div id="petunjuk">Izinkan kamera, lalu arahkan ke kartu</div>
-  <button id="suara">Nyalakan suara</button>
 
-  <a-scene mindar-image="imageTargetSrc: assets/target.mind"
-           vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+  <div id="kontrol">
+    <button id="suara" class="btn">Nyalakan suara</button>
+    <button id="rekam" class="btn">● Rekam</button>
+  </div>
+
+  <canvas id="recordCanvas"></canvas>
+
+  <a-scene
+    id="scene"
+    mindar-image="imageTargetSrc: assets/target.mind"
+    color-space="sRGB"
+    renderer="colorManagement: true; physicallyCorrectLights: true; preserveDrawingBuffer: true;"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
     <a-assets>
-      <video id="video" src="assets/video.mp4" loop muted playsinline webkit-playsinline preload="auto"></video>
+      <video
+        id="video"
+        src="assets/video.mp4"
+        loop
+        muted
+        playsinline
+        webkit-playsinline
+        crossorigin="anonymous"
+        preload="auto">
+      </video>
     </a-assets>
+
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
     <a-entity id="target" mindar-image-target="targetIndex: 0">
       <!-- Video 9:16 -->
       <a-video src="#video" position="0 0 0.05" width="1" height="1.778"></a-video>
-      <!-- Teks ucapan di bawah video -->
-      <a-plane position="0 -1.17 0.15" width="1.3" height="0.46" color="#000" opacity="0.65"></a-plane>
-      <a-text value="Selamat Tahun Baru 2027\nRamadhani Arjuna Pangestu\nSemoga langkahmu makin terang"
-              align="center" width="1.8" wrap-count="32" color="#ffe08a"
-              position="0 -1.17 0.16"></a-text>
     </a-entity>
   </a-scene>
 
   <script>
+    const scene = document.getElementById('scene');
     const video = document.getElementById('video');
     const target = document.getElementById('target');
     const petunjuk = document.getElementById('petunjuk');
-    const suara = document.getElementById('suara');
+    const suaraBtn = document.getElementById('suara');
+    const rekamBtn = document.getElementById('rekam');
+    const recordCanvas = document.getElementById('recordCanvas');
+    const ctx = recordCanvas.getContext('2d');
 
+    let isTargetFound = false;
+    let isRecording = false;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let drawFrameId = null;
+    let audioCtx = null;
+    let audioSourceNode = null;
+    let audioDestNode = null;
+
+    // 1. Tracking target AR
     target.addEventListener('targetFound', () => {
+      isTargetFound = true;
       petunjuk.style.display = 'none';
-      video.play();
+      video.play().catch(() => {});
     });
+
     target.addEventListener('targetLost', () => {
+      isTargetFound = false;
       petunjuk.style.display = 'block';
       video.pause();
     });
 
-    suara.addEventListener('click', () => {
+    // 2. Kontrol suara
+    suaraBtn.addEventListener('click', async () => {
       video.muted = !video.muted;
-      suara.textContent = video.muted ? 'Nyalakan suara' : 'Matikan suara';
-      // Sebagian HP perlu sentuhan pengguna sebelum video bisa diputar
+      suaraBtn.textContent = video.muted ? 'Nyalakan suara' : 'Matikan suara';
+
+      if (!video.muted && !audioCtx) {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+          audioSourceNode = audioCtx.createMediaElementSource(video);
+          audioDestNode = audioCtx.createMediaStreamDestination();
+          audioSourceNode.connect(audioDestNode);
+          audioSourceNode.connect(audioCtx.destination);
+        } catch (_) {
+          audioCtx = null;
+        }
+      }
+
+      if (audioCtx && audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => {});
+      }
+
       video.play().then(() => {
-        if (petunjuk.style.display !== 'none') video.pause();
+        if (!isTargetFound) video.pause();
       }).catch(() => {});
     });
 
+    // 3. Penanganan error
     video.addEventListener('error', () => {
       petunjuk.style.display = 'block';
       petunjuk.textContent = 'Video tidak ditemukan. Cek assets/video.mp4';
     });
-    document.querySelector('a-scene').addEventListener('arError', () => {
+
+    scene.addEventListener('arError', () => {
+      petunjuk.style.display = 'block';
       petunjuk.textContent = 'Kamera gagal dibuka. Cek izin kamera.';
+    });
+
+    // 4. Rekam & Download (Kamera + AR 3D + Audio)
+    function getCameraVideoElement() {
+      const allVideos = document.querySelectorAll('video');
+      for (const v of allVideos) {
+        if (v !== video && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+          return v;
+        }
+      }
+      return null;
+    }
+
+    function drawCover(source, w, h) {
+      const srcRatio = source.videoWidth / source.videoHeight;
+      const dstRatio = w / h;
+      let drawW, drawH, offsetX, offsetY;
+
+      if (srcRatio > dstRatio) {
+        drawH = h;
+        drawW = h * srcRatio;
+        offsetX = (w - drawW) / 2;
+        offsetY = 0;
+      } else {
+        drawW = w;
+        drawH = w / srcRatio;
+        offsetX = 0;
+        offsetY = (h - drawH) / 2;
+      }
+      ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
+    }
+
+    function drawCombinedFrame() {
+      if (!isRecording) return;
+
+      const camVideo = getCameraVideoElement();
+      const glCanvas = scene.renderer ? scene.renderer.domElement : null;
+
+      if (glCanvas) {
+        const w = recordCanvas.width;
+        const h = recordCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (camVideo) {
+          drawCover(camVideo, w, h);
+        } else {
+          ctx.fillStyle = '#000';
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        ctx.drawImage(glCanvas, 0, 0, w, h);
+      }
+
+      drawFrameId = requestAnimationFrame(drawCombinedFrame);
+    }
+
+    function getSupportedMimeType() {
+      const types = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+        'video/mp4'
+      ];
+      return types.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
+    }
+
+    function attachAudioTracks(targetStream) {
+      if (video.muted) return;
+
+      if (audioDestNode && audioDestNode.stream) {
+        audioDestNode.stream.getAudioTracks().forEach((track) => targetStream.addTrack(track));
+        return;
+      }
+
+      if (typeof video.captureStream === 'function') {
+        try {
+          const videoStream = video.captureStream();
+          videoStream.getAudioTracks().forEach((track) => targetStream.addTrack(track));
+        } catch (_) {}
+      }
+    }
+
+    function mulaiRekam() {
+      const glCanvas = scene.renderer ? scene.renderer.domElement : null;
+      if (!glCanvas || typeof MediaRecorder === 'undefined') {
+        alert('AR atau perekaman belum didukung di browser ini.');
+        return;
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      recordCanvas.width = Math.round(window.innerWidth * dpr);
+      recordCanvas.height = Math.round(window.innerHeight * dpr);
+
+      isRecording = true;
+      recordedChunks = [];
+      drawCombinedFrame();
+
+      const combinedStream = recordCanvas.captureStream(30);
+      attachAudioTracks(combinedStream);
+
+      const mimeType = getSupportedMimeType();
+      const options = mimeType ? { mimeType } : {};
+
+      try {
+        mediaRecorder = new MediaRecorder(combinedStream, options);
+      } catch (_) {
+        isRecording = false;
+        cancelAnimationFrame(drawFrameId);
+        alert('Gagal memulai perekaman di browser ini.');
+        return;
+      }
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunks.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const finalType = mediaRecorder.mimeType || 'video/webm';
+        const ext = finalType.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(recordedChunks, { type: finalType });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `kartu-ar-${Date.now()}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 250);
+      };
+
+      mediaRecorder.start(250);
+      rekamBtn.textContent = '■ Stop & Unduh';
+      rekamBtn.classList.add('merekam');
+    }
+
+    function stopRekam() {
+      isRecording = false;
+      cancelAnimationFrame(drawFrameId);
+
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+
+      rekamBtn.textContent = '● Rekam';
+      rekamBtn.classList.remove('merekam');
+    }
+
+    rekamBtn.addEventListener('click', () => {
+      if (!isRecording) {
+        mulaiRekam();
+      } else {
+        stopRekam();
+      }
     });
   </script>
 </body>
